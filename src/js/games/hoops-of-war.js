@@ -148,11 +148,11 @@ export class HoopsOfWar {
 
   bindControls() {
     this.startButton.addEventListener("click", () => {
-      this.startGame();
-    });
+      if (this.gameOver) {
+        this.resetGame();
+      }
 
-    this.resetButton.addEventListener("click", () => {
-      this.resetGame();
+      this.startGame();
     });
   }
 

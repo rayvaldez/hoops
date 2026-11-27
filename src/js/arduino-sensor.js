@@ -6,6 +6,7 @@ export class ArduinoSensor {
     onStart = () => {},
     onLeft = () => {},
     onRight = () => {},
+    onExit = () => {},
     onStatusChange = () => {},
     cooldownMs = 700
     } = {}) {
@@ -13,6 +14,7 @@ export class ArduinoSensor {
     this.onStart = onStart;
     this.onLeft = onLeft;
     this.onRight = onRight;
+    this.onExit = onExit;
     this.onStatusChange = onStatusChange;
     this.cooldownMs = cooldownMs;
 
@@ -127,6 +129,11 @@ export class ArduinoSensor {
 
             case "RIGHT":
             this.onRight();
+            break;
+            
+            case "EXIT":
+            console.log("Arduino EXIT command received");
+            this.onExit?.();
             break;
 
             case "GAME_ENDED":

@@ -157,8 +157,15 @@ arduinoSensor = new ArduinoSensor({
             currentGame.moveSelection(1);
             return;
         }
-        
+
         moveMenuSelection("RIGHT");
+    },
+
+    onExit: () => {
+        if (currentGame) {
+            console.log("Exiting current game due to Arduino EXIT command");
+            showMenu();
+        }
     },
 
     onStatusChange: updateArduinoUI
