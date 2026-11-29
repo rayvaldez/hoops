@@ -153,10 +153,8 @@ export class Connect3Hoops {
 
                         <div class="connect3-wheel" data-wheel>
                             <div class="connect3-wheel-label blue">
-                                PLAYER 1
                             </div>
                             <div class="connect3-wheel-label orange">
-                                PLAYER 2
                             </div>
                         </div>
 
