@@ -139,7 +139,10 @@ arduinoSensor = new ArduinoSensor({
             currentGame.stopFirstTurnWheel();
             return;
         }
-
+        if (currentGame instanceof HeadToHeadShootout && currentGame.isNameEntryActive()) {
+            currentGame.confirmNameCharacter();
+            return;
+        }
         startSelectedGame();
     },
 
@@ -148,7 +151,10 @@ arduinoSensor = new ArduinoSensor({
             currentGame.moveSelection(-1);
             return;
         }
-
+        if (currentGame instanceof HeadToHeadShootout && currentGame.isNameEntryActive()) {
+            currentGame.moveNameCharacter(-1);
+            return;
+        }
         moveMenuSelection("LEFT");
     },
 
@@ -157,7 +163,10 @@ arduinoSensor = new ArduinoSensor({
             currentGame.moveSelection(1);
             return;
         }
-
+        if (currentGame instanceof HeadToHeadShootout && currentGame.isNameEntryActive()) {
+            currentGame.moveNameCharacter(1);
+            return;
+        }
         moveMenuSelection("RIGHT");
     },
 

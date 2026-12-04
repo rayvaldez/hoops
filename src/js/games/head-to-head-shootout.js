@@ -11,6 +11,9 @@ export class HeadToHeadShootout {
     this.gameOver = false;
     this.hoopTimeouts = [];
     this.countdownInterval = null;
+    this.nameEntry = null;
+    this.highScoreStorageKey = "hoopsArena.headToHeadHighScore";
+    this.nameCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("");
 
     this.render();
     this.cacheElements();
@@ -176,8 +179,14 @@ export class HeadToHeadShootout {
   }
 
   handleKeyboardShot(event) {
-    if (!this.gameStarted) return;
     if (event.repeat) return;
+    if (this.isNameEntryActive()) {
+      if (event.key === "ArrowLeft") { event.preventDefault(); this.moveNameCharacter(-1); }
+      else if (event.key === "ArrowRight") { event.preventDefault(); this.moveNameCharacter(1); }
+      else if (event.key === "Enter") { event.preventDefault(); this.confirmNameCharacter(); }
+      return;
+    }
+    if (!this.gameStarted) return;
 
     // Don't trigger shots while typing in form fields
     const target = event.target;
@@ -400,13 +409,199 @@ startTimer() {
         title;
 
     this.container.querySelector("[data-overlay-message]").textContent =
-        `${message} Final score: ${this.scores[1]} – ${this.scores[2]}`;
+        `Final score: ${this.scores[1]} – ${this.scores[2]}`;
 
     this.startButton.textContent = "PLAY AGAIN";
     this.startButton.style.display = "block";
 
     this.overlay.classList.remove("is-hidden");
+
+    let winningPlayer = null;
+    if (this.scores[1] > this.scores[2]) winningPlayer = 1;
+    if (this.scores[2] > this.scores[1]) winningPlayer = 2;
+    if (winningPlayer !== null) {
+      const previousRecord = this.readHighScore();
+      const winningScore = this.scores[winningPlayer];
+      if (!previousRecord || winningScore > Number(previousRecord.score || 0)) {
+        this.beginNameEntry(winningPlayer, winningScore);
+      }
+    }
 }
+
+
+  readHighScore() {
+    try {
+      const saved = localStorage.getItem(this.highScoreStorageKey);
+      return saved ? JSON.parse(saved) : null;
+    } catch (error) {
+      console.warn("Could not read the Head to Head high score:", error);
+      return null;
+    }
+  }
+
+  isNameEntryActive() { return Boolean(this.nameEntry?.active); }
+
+  beginNameEntry(player, score) {
+    this.nameEntry = { active: true, player, score, characters: ["", "", "", ""], position: 0, characterIndex: 0 };
+    this.startButton.style.display = "none";
+    this.renderNameEntry();
+  }
+
+  moveNameCharacter(direction) {
+    if (!this.isNameEntryActive()) return;
+    const length = this.nameCharacters.length;
+    this.nameEntry.characterIndex = (this.nameEntry.characterIndex + direction + length) % length;
+    this.renderNameEntry();
+  }
+
+  confirmNameCharacter() {
+    if (!this.isNameEntryActive()) return;
+    const entry = this.nameEntry;
+    entry.characters[entry.position] = this.nameCharacters[entry.characterIndex];
+    if (entry.position < 3) {
+      entry.position++;
+      // Keep the current character selected for the next slot.
+      this.renderNameEntry();
+      return;
+    }
+
+    const name = entry.characters.join("");
+    if (this.isProfaneName(name)) {
+      entry.characters = ["", "", "", ""];
+      entry.position = 0;
+      // Preserve the last selected character when the user retries.
+      this.renderNameEntry("That name isn't allowed. Please choose another.");
+      return;
+    }
+
+    const record = { name, score: entry.score, player: entry.player, savedAt: new Date().toISOString() };
+    try {
+      localStorage.setItem(this.highScoreStorageKey, JSON.stringify(record));
+    } catch (error) {
+      console.warn("Could not save the Head to Head high score:", error);
+      this.renderNameEntry("Unable to save the record in this browser. Please try again.");
+      return;
+    }
+
+    entry.active = false;
+    this.overlay.querySelector("[data-name-entry]")?.remove();
+    this.overlay.querySelector("[data-overlay-eyebrow]").textContent = "NEW HIGH SCORE!";
+    this.overlay.querySelector("[data-overlay-title]").textContent = `${name} has the record!`;
+    this.overlay.querySelector("[data-overlay-message]").textContent =
+      `${name} recorded ${entry.score} points for ${entry.player === 1 ? "Blue Team" : "Orange Team"}.`;
+    this.overlay.querySelector("[data-overlay-icon]").textContent = "🏆";
+    this.startButton.textContent = "PLAY AGAIN";
+    this.startButton.style.display = "block";
+  }
+
+  isProfaneName(name) {
+    const normalized = name.toLowerCase().replace(/@/g, "a").replace(/0/g, "o")
+      .replace(/[1!|]/g, "i").replace(/3/g, "e").replace(/4/g, "a")
+      .replace(/[5$]/g, "s").replace(/7/g, "t").replace(/[^a-z]/g, "");
+    return /^(?:fuck|shit|cunt|dick|piss|cock|twat|wank|slut|whor)$/i.test(normalized);
+  }
+
+  renderNameEntry(errorMessage = "") {
+    let picker = this.overlay.querySelector("[data-name-entry]");
+    if (!picker) {
+      picker = document.createElement("div");
+      picker.dataset.nameEntry = "";
+      picker.style.cssText =
+        "margin:18px auto 0;max-width:420px;text-align:center;color:inherit;";
+      this.overlay.querySelector(".tug-overlay-card").appendChild(picker);
+    }
+
+    const entry = this.nameEntry;
+    const chars = this.nameCharacters;
+    const total = chars.length;
+    const selectedIndex = entry.characterIndex;
+    const visibleOffsets = [-2, -1, 0, 1, 2];
+
+    const characterWindow = visibleOffsets.map((offset) => {
+      const index = (selectedIndex + offset + total) % total;
+      const character = chars[index];
+      const isSelected = offset === 0;
+      const distance = Math.abs(offset);
+      const opacity = isSelected ? 1 : distance === 1 ? 0.52 : 0.2;
+      const scale = isSelected ? 1 : distance === 1 ? 0.82 : 0.66;
+
+      return `
+        <span
+          aria-hidden="${isSelected ? "false" : "true"}"
+          ${isSelected ? 'aria-current="true"' : ""}
+          style="
+            display:inline-flex;
+            align-items:center;
+            justify-content:center;
+            width:42px;
+            height:58px;
+            flex:0 0 42px;
+            font-size:${isSelected ? "48px" : "29px"};
+            line-height:1;
+            font-weight:${isSelected ? "900" : "700"};
+            opacity:${opacity};
+            transform:scale(${scale});
+            transition:opacity 220ms ease, transform 220ms ease, font-size 220ms ease;
+            animation:hha-character-fade-in 260ms ease both;
+            color:${isSelected ? "inherit" : "currentColor"};
+            ${isSelected ? "text-shadow:0 0 18px rgba(255,255,255,.35);" : ""}
+          "
+        >${character}</span>`;
+    }).join("");
+
+    const slots = entry.characters.map((character, index) => {
+      const active = index === entry.position;
+      return `<span style="
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        width:42px;
+        height:48px;
+        margin:0 4px;
+        border-bottom:3px solid ${active ? "currentColor" : "rgba(255,255,255,.35)"};
+        font-size:30px;
+        font-weight:800;
+      ">${character || "_"}</span>`;
+    }).join("");
+
+    picker.innerHTML = `
+      <style>
+        @keyframes hha-character-fade-in {
+          from { opacity: 0; transform: translateY(5px) scale(.88); }
+          to { transform: translateY(0) scale(var(--hha-scale, 1)); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          [data-name-character-window] span { animation:none !important; transition:none !important; }
+        }
+      </style>
+      <p style="margin:0 0 10px;font-weight:700;">NEW HIGH SCORE</p>
+      <p style="margin:0 0 10px;font-weight:700;">Enter Your Name</p>
+      <div aria-label="Name so far" style="white-space:nowrap;">${slots}</div>
+
+      <div
+        data-name-character-window
+        role="group"
+        aria-label="Character selector. The bright centre character is selected."
+        style="
+          display:flex;
+          align-items:center;
+          justify-content:center;
+          gap:2px;
+          max-width:300px;
+          height:66px;
+          margin:12px auto 0;
+          overflow:hidden;
+          -webkit-mask-image:linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%);
+          mask-image:linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%);
+        "
+      >${characterWindow}</div>
+
+      <p aria-live="polite" style="margin:2px 0 0;font-size:13px;">
+        SELECTED: <strong>${chars[selectedIndex]}</strong>
+      </p>
+      <p style="margin:10px 0 0;font-size:13px;">LEFT / RIGHT: choose · START: confirm</p>
+      <p role="alert" style="min-height:20px;margin:8px 0 0;color:#ffb4a9;font-weight:700;">${errorMessage}</p>`;
+  }
 
   clearTimer() {
     if (this.timerInterval) {
@@ -422,6 +617,8 @@ startTimer() {
 
   resetGame() {
     this.clearTimer();
+    this.nameEntry = null;
+    this.overlay?.querySelector("[data-name-entry]")?.remove();
 
     this.scores = { 1: 0, 2: 0 };
     this.timeRemaining = 30;
@@ -474,6 +671,7 @@ startTimer() {
 
   destroy() {
     this.clearTimer();
+    this.nameEntry = null;
 
     document.removeEventListener('keydown', this.handleKeyboardShot);
 
