@@ -477,6 +477,9 @@ startTimer() {
     const record = { name, score: entry.score, player: entry.player, savedAt: new Date().toISOString() };
     try {
       localStorage.setItem(this.highScoreStorageKey, JSON.stringify(record));
+      window.dispatchEvent(new CustomEvent("hoopsArena:highscore-updated", {
+        detail: record
+      }));
     } catch (error) {
       console.warn("Could not save the Head to Head high score:", error);
       this.renderNameEntry("Unable to save the record in this browser. Please try again.");
@@ -486,7 +489,7 @@ startTimer() {
     entry.active = false;
     this.overlay.querySelector("[data-name-entry]")?.remove();
     this.overlay.querySelector("[data-overlay-eyebrow]").textContent = "NEW HIGH SCORE!";
-    this.overlay.querySelector("[data-overlay-title]").textContent = `${name} has the record!`;
+    this.overlay.querySelector("[data-overlay-title]").textContent = `${name} sets the record!`;
     this.overlay.querySelector("[data-overlay-message]").textContent =
       `${name} recorded ${entry.score} points for ${entry.player === 1 ? "Blue Team" : "Orange Team"}.`;
     this.overlay.querySelector("[data-overlay-icon]").textContent = "🏆";

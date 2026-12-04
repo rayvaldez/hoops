@@ -39,10 +39,104 @@ arenaHeader.innerHTML = `
             <h1>HOOPS ARENA</h1>
         </div>
     </div>
+    <div class="arena-high-score-ticker" data-arena-high-score hidden
+         aria-label="Head to Head Shootout high score">
+        <span class="arena-high-score-track" data-arena-high-score-track></span>
+    </div>
     <div class="arena-header-tag">3 GAMES · 1 COURT</div>
 `;
 
 document.body.prepend(arenaHeader);
+
+// Discreet high-score ticker. It stays hidden until a valid record exists.
+const arenaHighScoreStyle = document.createElement("style");
+arenaHighScoreStyle.textContent = `
+    .arena-high-score-ticker {
+        flex: 0 1 340px;
+        min-width: 0;
+        max-width: 340px;
+        overflow: hidden;
+        margin: 0 18px;
+        padding: 7px 12px;
+        border-left: 1px solid rgba(255,255,255,.16);
+        border-right: 1px solid rgba(255,255,255,.16);
+        color: rgba(255,255,255,.82);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: .09em;
+        line-height: 1.3;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+    .arena-high-score-track {
+        display: inline-block;
+        min-width: 100%;
+        animation: arena-high-score-scroll 19s linear infinite;
+    }
+    @keyframes arena-high-score-scroll {
+        0% { transform: translateX(100%); }
+        100% { transform: translateX(-100%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .arena-high-score-track { animation: none; }
+    }
+    @media (max-width: 700px) {
+        .arena-high-score-ticker {
+            flex-basis: 100%;
+            max-width: none;
+            margin: 6px 0 0;
+            order: 3;
+        }
+    }
+`;
+document.head.appendChild(arenaHighScoreStyle);
+
+const HEAD_TO_HEAD_HIGH_SCORE_KEY = "hoopsArena.headToHeadHighScore";
+const arenaHighScoreTicker = arenaHeader.querySelector("[data-arena-high-score]");
+const arenaHighScoreTrack = arenaHeader.querySelector("[data-arena-high-score-track]");
+
+function readArenaHighScore() {
+    try {
+        const raw = localStorage.getItem(HEAD_TO_HEAD_HIGH_SCORE_KEY);
+        if (!raw) return null;
+
+        const record = JSON.parse(raw);
+        const name = typeof record?.name === "string" ? record.name.trim() : "";
+        const score = Number(record?.score);
+
+        if (!name || !Number.isFinite(score) || score <= 0) return null;
+        return { name: name.slice(0, 4), score };
+    } catch (error) {
+        console.warn("Could not read the Arena high score:", error);
+        return null;
+    }
+}
+
+function updateArenaHighScoreTicker(record = readArenaHighScore()) {
+    if (!record) {
+        arenaHighScoreTicker.hidden = true;
+        arenaHighScoreTrack.textContent = "";
+        return;
+    }
+
+    arenaHighScoreTrack.textContent =
+        `🏆 HEAD TO HEAD HIGH SCORE  ·  ${record.name}  ·  ${record.score} POINTS 🏆`;
+    arenaHighScoreTicker.hidden = false;
+}
+
+updateArenaHighScoreTicker();
+
+// Refresh immediately when Head to Head Shootout saves a new record.
+window.addEventListener("hoopsArena:highscore-updated", (event) => {
+    updateArenaHighScoreTicker(event.detail);
+});
+
+// Also refresh if the record changes in another browser tab.
+window.addEventListener("storage", (event) => {
+    if (event.key === HEAD_TO_HEAD_HIGH_SCORE_KEY) {
+        updateArenaHighScoreTicker();
+    }
+});
 
 // Allow the logo and title to return to the game menu.
 const arenaBrand = arenaHeader.querySelector(".arena-brand");
@@ -139,10 +233,7 @@ arduinoSensor = new ArduinoSensor({
             currentGame.stopFirstTurnWheel();
             return;
         }
-        if (currentGame instanceof HeadToHeadShootout && currentGame.isNameEntryActive()) {
-            currentGame.confirmNameCharacter();
-            return;
-        }
+
         startSelectedGame();
     },
 
@@ -151,10 +242,7 @@ arduinoSensor = new ArduinoSensor({
             currentGame.moveSelection(-1);
             return;
         }
-        if (currentGame instanceof HeadToHeadShootout && currentGame.isNameEntryActive()) {
-            currentGame.moveNameCharacter(-1);
-            return;
-        }
+
         moveMenuSelection("LEFT");
     },
 
@@ -163,10 +251,7 @@ arduinoSensor = new ArduinoSensor({
             currentGame.moveSelection(1);
             return;
         }
-        if (currentGame instanceof HeadToHeadShootout && currentGame.isNameEntryActive()) {
-            currentGame.moveNameCharacter(1);
-            return;
-        }
+
         moveMenuSelection("RIGHT");
     },
 
