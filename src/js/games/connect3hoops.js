@@ -18,6 +18,8 @@ export class Connect3Hoops {
 
         this.wheelTimer = null;
         this.dropTimer = null;
+        this.turnTimer = null;
+        this.turnTimeRemaining = 5;
         this.keyHandler = null;
 
         this.wheelAnimation = null;
@@ -34,6 +36,10 @@ export class Connect3Hoops {
     }
 
     resetBoard() {
+        clearInterval(this.turnTimer);
+        this.turnTimer = null;
+        this.turnTimeRemaining = 5;
+
         this.board = Array.from(
             { length: this.rows },
             () => Array(this.columns).fill(0)
@@ -78,8 +84,12 @@ export class Connect3Hoops {
                             Choose a column and shoot to place a token.
                         </div>
 
-                        <div class="connect3-player-score"
-                             data-player-score="1">0</div>
+                        <div class="connect3-turn-timer-wrap">
+                            <div class="connect3-turn-timer-label">TURN TIMER</div>
+                            <div class="connect3-turn-timer timer-5"
+                                 data-turn-timer="1">5</div>
+                            <div class="connect3-turn-timer-unit">SECONDS</div>
+                        </div>
 
                     </aside>
 
@@ -133,8 +143,12 @@ export class Connect3Hoops {
                             Choose a column and score to place a token.
                         </div>
 
-                        <div class="connect3-player-score"
-                             data-player-score="2">0</div>
+                        <div class="connect3-turn-timer-wrap">
+                            <div class="connect3-turn-timer-label">TURN TIMER</div>
+                            <div class="connect3-turn-timer timer-5"
+                                 data-turn-timer="2">5</div>
+                            <div class="connect3-turn-timer-unit">SECONDS</div>
+                        </div>
 
                     </aside>
 
@@ -283,7 +297,13 @@ export class Connect3Hoops {
         const firstPlayer = Math.random() < 0.5 ? 1 : 2;
         this.currentPlayer = firstPlayer;
 
-        const extraRotation = firstPlayer === 1 ? 1440 : 1620;
+        // Blue (Player 1) stops at the top; orange (Player 2) stops at the bottom.
+        const targetAngle = firstPlayer === 1 ? 0 : 180;
+
+        // Calculate the exact rotation needed from the wheel's current position.
+        const extraRotation =
+            ((targetAngle - currentAngle % 360 + 360) % 360) + 1800;
+
         const finalRotation = currentAngle + extraRotation;
 
         wheel.style.transition =
@@ -307,6 +327,7 @@ export class Connect3Hoops {
             this.updatePlayerPanels();
             this.updateTurnPrompt();
             this.updateSelection();
+            this.startTurnTimer();
 
             overlay.classList.add("connect3-wheel-finished");
 
@@ -374,21 +395,13 @@ export class Connect3Hoops {
         }
 
         this.busy = true;
+        this.stopTurnTimer();
 
         const player = this.currentPlayer;
         const column = this.selectedColumn;
 
         this.animateBallDrop(row, column, player, () => {
             this.board[row][column] = player;
-            this.scores[player]++;
-            const scoreDisplay = this.container.querySelector(
-                `[data-player-score="${player}"]`
-            );
-
-            if (scoreDisplay) {
-                scoreDisplay.textContent = this.scores[player];
-            }
-
             this.updateBoardDisplay();
 
             const winningCells = this.checkWinner(row, column, player);
@@ -410,6 +423,7 @@ export class Connect3Hoops {
             this.updatePlayerPanels();
             this.updateTurnPrompt();
             this.updateSelection();
+            this.startTurnTimer();
         });
     }
 
@@ -531,7 +545,87 @@ export class Connect3Hoops {
         return this.board.every(row => row.every(cell => cell !== 0));
     }
 
+    startTurnTimer() {
+        this.stopTurnTimer();
+        if (!this.gameStarted || this.gameOver) return;
+
+        this.turnTimeRemaining = 5;
+        this.updateTurnTimerDisplay();
+
+        this.turnTimer = setInterval(() => {
+            if (!this.gameStarted || this.gameOver || this.busy) {
+                this.stopTurnTimer();
+                return;
+            }
+
+            this.turnTimeRemaining -= 1;
+
+            if (this.turnTimeRemaining <= 0) {
+                this.turnTimeRemaining = 0;
+                this.updateTurnTimerDisplay();
+                this.handleTurnTimeout();
+                return;
+            }
+
+            this.updateTurnTimerDisplay();
+        }, 1000);
+    }
+
+    stopTurnTimer() {
+        clearInterval(this.turnTimer);
+        this.turnTimer = null;
+    }
+
+    updateTurnTimerDisplay() {
+        [1, 2].forEach(player => {
+            const timer = this.container.querySelector(
+                `[data-turn-timer="${player}"]`
+            );
+            if (!timer) return;
+
+            const isActivePlayer = this.gameStarted &&
+                !this.gameOver &&
+                this.currentPlayer === player;
+
+            timer.textContent = isActivePlayer
+                ? String(this.turnTimeRemaining)
+                : "—";
+
+            timer.classList.remove(
+                "timer-5", "timer-4", "timer-3", "timer-2", "timer-1", "timer-expired"
+            );
+
+            if (isActivePlayer) {
+                timer.classList.add(
+                    this.turnTimeRemaining > 0
+                        ? `timer-${this.turnTimeRemaining}`
+                        : "timer-expired"
+                );
+            } else {
+                timer.classList.add("timer-5");
+            }
+        });
+    }
+
+    handleTurnTimeout() {
+        this.stopTurnTimer();
+        if (!this.gameStarted || this.gameOver || this.busy) return;
+
+        this.currentPlayer = this.currentPlayer === 1 ? 2 : 1;
+        this.moveToNextAvailableColumn();
+        this.updatePlayerPanels();
+        this.updateTurnPrompt(
+            this.currentPlayer === 1
+                ? "TIME'S UP! PLAYER 1 — BLUE TEAM'S TURN"
+                : "TIME'S UP! PLAYER 2 — ORANGE TEAM'S TURN"
+        );
+        this.updateSelection();
+        this.startTurnTimer();
+    }
+
     updatePlayerPanels() {
+        this.updateTurnTimerDisplay();
+
         [1, 2].forEach(player => {
             const panel = this.container.querySelector(
                 `[data-player-panel="${player}"]`
@@ -574,6 +668,7 @@ export class Connect3Hoops {
     endGame(winner, winningCells = []) {
         this.gameOver = true;
         this.busy = false;
+        this.stopTurnTimer();
 
         this.updatePlayerPanels();
 
@@ -643,6 +738,7 @@ export class Connect3Hoops {
     }
 
     destroy() {
+        this.stopTurnTimer();
         clearInterval(this.wheelTimer);
         clearTimeout(this.dropTimer);
         clearTimeout(this.wheelFinishTimer);
