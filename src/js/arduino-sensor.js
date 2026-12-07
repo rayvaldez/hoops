@@ -7,6 +7,8 @@ export class ArduinoSensor {
     onLeft = () => {},
     onRight = () => {},
     onExit = () => {},
+    onExitPress = () => {},
+    onExitRelease = () => {},
     onStatusChange = () => {},
     cooldownMs = 700
     } = {}) {
@@ -15,6 +17,8 @@ export class ArduinoSensor {
     this.onLeft = onLeft;
     this.onRight = onRight;
     this.onExit = onExit;
+    this.onExitPress = onExitPress;
+    this.onExitRelease = onExitRelease;
     this.onStatusChange = onStatusChange;
     this.cooldownMs = cooldownMs;
 
@@ -131,6 +135,14 @@ export class ArduinoSensor {
             this.onRight();
             break;
             
+            case "EXIT_PRESSED":
+            this.onExitPress?.();
+            break;
+
+            case "EXIT_RELEASED":
+            this.onExitRelease?.();
+            break;
+
             case "EXIT":
             console.log("Arduino EXIT command received");
             this.onExit?.();

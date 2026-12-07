@@ -35,7 +35,7 @@ arenaHeader.innerHTML = `
      title="Return to game menu">
         <div class="arena-brand-mark" aria-hidden="true">🏀</div>
         <div class="arena-brand-copy">
-            <p>COURTSIDE ARCADE</p>
+            <p>GO ARCADE</p>
             <h1>HOOPS ARENA</h1>
         </div>
     </div>
@@ -94,6 +94,197 @@ document.head.appendChild(arenaHighScoreStyle);
 const HEAD_TO_HEAD_HIGH_SCORE_KEY = "hoopsArena.headToHeadHighScore";
 const arenaHighScoreTicker = arenaHeader.querySelector("[data-arena-high-score]");
 const arenaHighScoreTrack = arenaHeader.querySelector("[data-arena-high-score-track]");
+
+// Hidden settings. Game availability is stored independently from game state.
+const GAME_SETTINGS_KEY = "hoopsArena.gameAvailability";
+const GAME_LABELS = {
+    "thirty-second-shootout": "30 Second Shootout",
+    "hoops-of-war": "Hoops of War",
+    "connect3hoops": "Connect 3 Hoops",
+    "connect4hoops": "Connect 4 Hoops",
+    "head-to-head-shootout": "Head to Head Shootout"
+};
+const DEFAULT_GAME_AVAILABILITY = Object.fromEntries(
+    Object.keys(games).map((id) => [id, true])
+);
+
+function readGameAvailability() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(GAME_SETTINGS_KEY) || "null");
+        return Object.fromEntries(
+            Object.keys(games).map((id) => [
+                id,
+                typeof saved?.[id] === "boolean" ? saved[id] : true
+            ])
+        );
+    } catch (error) {
+        console.warn("Could not read game availability settings:", error);
+        return { ...DEFAULT_GAME_AVAILABILITY };
+    }
+}
+
+let gameAvailability = readGameAvailability();
+let settingsOpen = false;
+let settingsSelection = 0;
+let settingsConfirmClear = false;
+let settingsHoldTimer = null;
+let settingsHoldSource = null;
+
+const settingsPanel = document.createElement("section");
+settingsPanel.className = "arena-settings";
+settingsPanel.hidden = true;
+settingsPanel.setAttribute("role", "dialog");
+settingsPanel.setAttribute("aria-modal", "true");
+settingsPanel.setAttribute("aria-labelledby", "arena-settings-title");
+settingsPanel.innerHTML = `
+    <div class="arena-settings-card">
+        <p class="arena-settings-eyebrow">HOOPS ARENA</p>
+        <h2 id="arena-settings-title">SETTINGS</h2>
+        <p class="arena-settings-help">LEFT / RIGHT: choose · START / ENTER: select</p>
+        <div class="arena-settings-items" data-settings-items></div>
+        <p class="arena-settings-footer">Hold EXIT or M for 3 seconds to close</p>
+    </div>
+`;
+document.body.appendChild(settingsPanel);
+const settingsItems = settingsPanel.querySelector("[data-settings-items]");
+
+function settingsRows() {
+    return [
+        ...Object.keys(games).map((id) => ({
+            id,
+            label: GAME_LABELS[id] || id,
+            type: "game"
+        })),
+        { id: "clear-high-score", label: "Clear Head to Head high score", type: "clear" }
+    ];
+}
+
+function renderSettings() {
+    const rows = settingsRows();
+    settingsSelection = Math.max(0, Math.min(settingsSelection, rows.length - 1));
+
+    if (settingsConfirmClear) {
+        settingsItems.innerHTML = `
+            <div class="arena-settings-confirm">
+                <p>Clear the Head to Head high score?</p>
+                <div class="arena-settings-choice" data-clear-choice>NO</div>
+                <p class="arena-settings-hint">LEFT / RIGHT: choose · START: confirm</p>
+            </div>
+        `;
+        return;
+    }
+
+    settingsItems.innerHTML = rows.map((row, index) => {
+        const selected = index === settingsSelection;
+        const value = row.type === "game"
+            ? (gameAvailability[row.id] ? "ON" : "OFF")
+            : "SELECT";
+        return `
+            <div class="arena-settings-row${selected ? " is-selected" : ""}"
+                 data-settings-index="${index}" aria-current="${selected}">
+                <span>${row.label}</span>
+                <strong>${value}</strong>
+            </div>
+        `;
+    }).join("");
+}
+
+function applyGameAvailability() {
+    getAllGameCards().forEach((card) => {
+        const enabled = gameAvailability[card.dataset.game] !== false;
+        card.hidden = !enabled;
+        card.disabled = !enabled;
+        card.setAttribute("aria-hidden", String(!enabled));
+    });
+}
+
+function openSettings() {
+    if (currentGame || !gameArea.hidden) return;
+    settingsOpen = true;
+    settingsConfirmClear = false;
+    settingsSelection = 0;
+    renderSettings();
+    settingsPanel.hidden = false;
+    document.body.classList.add("arena-settings-open");
+}
+
+function closeSettings() {
+    settingsOpen = false;
+    settingsConfirmClear = false;
+    settingsPanel.hidden = true;
+    document.body.classList.remove("arena-settings-open");
+    const cards = getGameCards().filter((card) => !card.hidden);
+    if (cards.length) cards[0].focus();
+}
+
+function moveSettingsSelection(direction) {
+    if (settingsConfirmClear) {
+        const choice = settingsPanel.querySelector("[data-clear-choice]");
+        const yes = choice?.textContent === "YES";
+        if (direction === "LEFT" || direction === "RIGHT") {
+            choice.textContent = yes ? "NO" : "YES";
+        }
+        return;
+    }
+
+    const count = settingsRows().length;
+    settingsSelection = (settingsSelection + (direction === "RIGHT" ? 1 : -1) + count) % count;
+    renderSettings();
+}
+
+function activateSettingsSelection() {
+    if (settingsConfirmClear) {
+        const choice = settingsPanel.querySelector("[data-clear-choice]")?.textContent;
+        if (choice === "YES") {
+            localStorage.removeItem(HEAD_TO_HEAD_HIGH_SCORE_KEY);
+            updateArenaHighScoreTicker(null);
+            window.dispatchEvent(new StorageEvent("storage", {
+                key: HEAD_TO_HEAD_HIGH_SCORE_KEY,
+                oldValue: null,
+                newValue: null
+            }));
+        }
+        settingsConfirmClear = false;
+        renderSettings();
+        return;
+    }
+
+    const row = settingsRows()[settingsSelection];
+    if (!row) return;
+
+    if (row.type === "game") {
+        gameAvailability[row.id] = !gameAvailability[row.id];
+        try {
+            localStorage.setItem(GAME_SETTINGS_KEY, JSON.stringify(gameAvailability));
+        } catch (error) {
+            console.warn("Could not save game availability settings:", error);
+        }
+        applyGameAvailability();
+        renderSettings();
+    } else {
+        settingsConfirmClear = true;
+        renderSettings();
+    }
+}
+
+function beginSettingsHold(source) {
+    if (currentGame || !gameArea.hidden || settingsHoldTimer) return;
+    settingsHoldSource = source;
+    settingsHoldTimer = window.setTimeout(() => {
+        settingsHoldTimer = null;
+        settingsHoldSource = null;
+        if (settingsOpen) closeSettings();
+        else openSettings();
+    }, 3000);
+}
+
+function endSettingsHold(source) {
+    if (settingsHoldSource !== source) return;
+    clearTimeout(settingsHoldTimer);
+    settingsHoldTimer = null;
+    settingsHoldSource = null;
+}
+
 
 function readArenaHighScore() {
     try {
@@ -229,6 +420,10 @@ arduinoSensor = new ArduinoSensor({
     },
 
     onStart: () => {
+        if (settingsOpen) {
+            activateSettingsSelection();
+            return;
+        }
         if (currentGame instanceof Connect3Hoops) {
             currentGame.stopFirstTurnWheel();
             return;
@@ -238,6 +433,10 @@ arduinoSensor = new ArduinoSensor({
     },
 
     onLeft: () => {
+        if (settingsOpen) {
+            moveSettingsSelection("LEFT");
+            return;
+        }
         if (currentGame instanceof Connect3Hoops) {
             currentGame.moveSelection(-1);
             return;
@@ -247,6 +446,10 @@ arduinoSensor = new ArduinoSensor({
     },
 
     onRight: () => {
+        if (settingsOpen) {
+            moveSettingsSelection("RIGHT");
+            return;
+        }
         if (currentGame instanceof Connect3Hoops) {
             currentGame.moveSelection(1);
             return;
@@ -254,6 +457,9 @@ arduinoSensor = new ArduinoSensor({
 
         moveMenuSelection("RIGHT");
     },
+
+    onExitPress: () => beginSettingsHold("arduino"),
+    onExitRelease: () => endSettingsHold("arduino"),
 
     onExit: () => {
         if (currentGame) {
@@ -313,8 +519,12 @@ function showMenu() {
     // Deliberately keep the shared Arduino connection open.
 }
 
-function getGameCards() {
+function getAllGameCards() {
     return [...document.querySelectorAll(".game-card")];
+}
+
+function getGameCards() {
+    return getAllGameCards().filter((card) => !card.hidden && !card.disabled);
 }
 
 function moveMenuSelection(direction) {
@@ -340,6 +550,10 @@ function moveMenuSelection(direction) {
 }
 
 function startSelectedGame() {
+    if (settingsOpen) {
+        activateSettingsSelection();
+        return;
+    }
     if (!gameMenu.hidden) {
         const cards = getGameCards();
 
@@ -361,6 +575,46 @@ function startSelectedGame() {
 
 document.querySelectorAll(".game-card").forEach((button) => {
     button.addEventListener("click", () => {
+        if (button.hidden || button.disabled) return;
         launchGame(button.dataset.game);
     });
+});
+
+applyGameAvailability();
+
+// Keyboard access: hold M for three seconds to open/close settings.
+document.addEventListener("keydown", (event) => {
+    if (event.key.toLowerCase() === "m" && !event.repeat) {
+        event.preventDefault();
+        beginSettingsHold("keyboard");
+        return;
+    }
+
+    if (!settingsOpen) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        moveSettingsSelection(event.key === "ArrowRight" ? "RIGHT" : "LEFT");
+    } else if (event.key === "Enter") {
+        event.preventDefault();
+        activateSettingsSelection();
+    } else if (event.key === "Escape") {
+        event.preventDefault();
+        if (settingsConfirmClear) {
+            settingsConfirmClear = false;
+            renderSettings();
+        } else {
+            closeSettings();
+        }
+    }
+});
+
+document.addEventListener("keyup", (event) => {
+    if (event.key.toLowerCase() === "m") endSettingsHold("keyboard");
+});
+window.addEventListener("blur", () => {
+    if (settingsHoldTimer) {
+        clearTimeout(settingsHoldTimer);
+        settingsHoldTimer = null;
+        settingsHoldSource = null;
+    }
 });

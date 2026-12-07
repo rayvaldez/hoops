@@ -1535,12 +1535,52 @@ body {
     line-height: 1.5;
 }
 
-.connect3-player-score {
+.connect3-turn-timer-wrap {
     margin-top: 20px;
-    color: var(--player-colour);
-    font-size: clamp(38px, 4vw, 58px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+}
+
+.connect3-turn-timer-label,
+.connect3-turn-timer-unit {
+    color: #c3d1e2;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 2px;
+}
+
+.connect3-turn-timer {
+    min-width: 1.2em;
+    color: #fff;
+    font-size: clamp(48px, 5vw, 70px);
     font-weight: 900;
     line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 12px currentColor;
+    animation: connect3-timer-pulse 1s ease-in-out infinite;
+    transition: color .45s ease, text-shadow .45s ease;
+}
+
+.connect3-turn-timer.timer-5 { color: #fff; }
+.connect3-turn-timer.timer-4 { color: #ffd9d9; }
+.connect3-turn-timer.timer-3 { color: #ffaaaa; }
+.connect3-turn-timer.timer-2 { color: #ff7777; }
+.connect3-turn-timer.timer-1 {
+    color: #ff3030;
+    animation-duration: .42s;
+    text-shadow: 0 0 12px #ff3030, 0 0 28px #ff3030aa;
+}
+
+.connect3-turn-timer.timer-expired {
+    color: #ff3030;
+    animation: none;
+}
+
+@keyframes connect3-timer-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.09); }
 }
 
 /* Board area */
@@ -1860,7 +1900,7 @@ body {
         margin-top: 8px;
     }
 
-    .connect3-player-score {
+    .connect3-turn-timer-wrap {
         margin-top: 10px;
     }
 }
@@ -2154,3 +2194,100 @@ body {
     outline: none !important;
     box-shadow: none !important;
 }
+
+/* =========================================
+   HIDDEN ARCADE SETTINGS
+   ========================================= */
+.arena-settings {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(3, 7, 16, .94);
+    backdrop-filter: blur(12px);
+}
+.arena-settings[hidden] { display: none !important; }
+.arena-settings-card {
+    width: min(620px, 100%);
+    max-height: min(82vh, 760px);
+    overflow: auto;
+    padding: clamp(22px, 4vw, 38px);
+    border: 1px solid rgba(255,255,255,.18);
+    border-radius: 22px;
+    background: linear-gradient(145deg, #18243a, #0b1220);
+    box-shadow: 0 24px 80px rgba(0,0,0,.55);
+    text-align: center;
+}
+.arena-settings-eyebrow {
+    margin: 0 0 8px;
+    color: #f59a38;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: .22em;
+}
+.arena-settings-card h2 {
+    margin: 0;
+    color: #fff;
+    font-size: clamp(28px, 5vw, 42px);
+    letter-spacing: .12em;
+}
+.arena-settings-help,
+.arena-settings-footer {
+    color: rgba(255,255,255,.58);
+    font-size: 12px;
+    letter-spacing: .04em;
+}
+.arena-settings-items {
+    display: grid;
+    gap: 8px;
+    margin: 24px 0;
+    text-align: left;
+}
+.arena-settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 16px;
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 10px;
+    background: rgba(255,255,255,.045);
+    color: rgba(255,255,255,.78);
+    font-size: 14px;
+}
+.arena-settings-row strong {
+    color: #9caec8;
+    font-size: 12px;
+    letter-spacing: .12em;
+}
+.arena-settings-row.is-selected {
+    border-color: #f59a38;
+    background: rgba(245,154,56,.14);
+    color: #fff;
+    box-shadow: inset 3px 0 #f59a38;
+}
+.arena-settings-row.is-selected strong { color: #ffb45f; }
+.arena-settings-confirm { text-align: center; }
+.arena-settings-confirm > p:first-child {
+    margin: 10px 0 22px;
+    font-size: 20px;
+    font-weight: 800;
+}
+.arena-settings-choice {
+    width: min(220px, 100%);
+    margin: 0 auto;
+    padding: 14px;
+    border: 1px solid #f59a38;
+    border-radius: 10px;
+    background: rgba(245,154,56,.14);
+    color: #ffb45f;
+    font-weight: 900;
+    letter-spacing: .15em;
+}
+.arena-settings-hint {
+    color: rgba(255,255,255,.58);
+    font-size: 12px;
+}
+body.arena-settings-open { overflow: hidden; }
