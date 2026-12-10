@@ -268,11 +268,25 @@ function activateSettingsSelection() {
 }
 
 function beginSettingsHold(source) {
-    if (currentGame || !gameArea.hidden || settingsHoldTimer) return;
+    // Start timing immediately, including when EXIT is pressed during a game.
+    // The normal EXIT event returns to the menu while the hold continues.
+    if (settingsHoldTimer) return;
     settingsHoldSource = source;
+    const holdStartedAt = performance.now();
     settingsHoldTimer = window.setTimeout(() => {
         settingsHoldTimer = null;
         settingsHoldSource = null;
+
+        // If the hold began in a game, EXIT has normally already returned
+        // to the menu. Keep this guard for serial/event ordering differences.
+        if (currentGame || !gameArea.hidden) showMenu();
+
+        // Use the elapsed time as a guard against an early timer callback.
+        if (performance.now() - holdStartedAt < 3000) {
+            beginSettingsHold(source);
+            return;
+        }
+
         if (settingsOpen) closeSettings();
         else openSettings();
     }, 3000);
@@ -403,6 +417,57 @@ function updateArduinoUI(message) {
 }
 
 
+// Hold-to-scroll is deliberately limited to Head-to-Head name entry.
+let nameScrollDelayTimer = null;
+let nameScrollInterval = null;
+
+function stopNameCharacterScroll() {
+    if (nameScrollDelayTimer !== null) {
+        clearTimeout(nameScrollDelayTimer);
+        nameScrollDelayTimer = null;
+    }
+    if (nameScrollInterval !== null) {
+        clearInterval(nameScrollInterval);
+        nameScrollInterval = null;
+    }
+}
+
+function startNameCharacterScroll(direction) {
+    stopNameCharacterScroll();
+
+    if (
+        !(currentGame instanceof HeadToHeadShootout) ||
+        !currentGame.isNameEntryActive()
+    ) {
+        return;
+    }
+
+    // A quick tap moves once. Repeating begins only after the hold delay.
+    nameScrollDelayTimer = window.setTimeout(() => {
+        nameScrollDelayTimer = null;
+
+        if (
+            !(currentGame instanceof HeadToHeadShootout) ||
+            !currentGame.isNameEntryActive()
+        ) {
+            stopNameCharacterScroll();
+            return;
+        }
+
+        nameScrollInterval = window.setInterval(() => {
+            if (
+                !(currentGame instanceof HeadToHeadShootout) ||
+                !currentGame.isNameEntryActive()
+            ) {
+                stopNameCharacterScroll();
+                return;
+            }
+
+            currentGame.moveNameCharacter(direction);
+        }, 85);
+    }, 325);
+}
+
 // One sensor instance for the entire app.
 arduinoSensor = new ArduinoSensor({
     onShot: () => {
@@ -424,6 +489,10 @@ arduinoSensor = new ArduinoSensor({
             activateSettingsSelection();
             return;
         }
+        if (currentGame instanceof HeadToHeadShootout && currentGame.isNameEntryActive()) {
+            currentGame.confirmNameCharacter();
+            return;
+        }
         if (currentGame instanceof Connect3Hoops) {
             currentGame.stopFirstTurnWheel();
             return;
@@ -435,6 +504,11 @@ arduinoSensor = new ArduinoSensor({
     onLeft: () => {
         if (settingsOpen) {
             moveSettingsSelection("LEFT");
+            return;
+        }
+        if (currentGame instanceof HeadToHeadShootout && currentGame.isNameEntryActive()) {
+            currentGame.moveNameCharacter(-1);
+            startNameCharacterScroll(-1);
             return;
         }
         if (currentGame instanceof Connect3Hoops) {
@@ -450,6 +524,11 @@ arduinoSensor = new ArduinoSensor({
             moveSettingsSelection("RIGHT");
             return;
         }
+        if (currentGame instanceof HeadToHeadShootout && currentGame.isNameEntryActive()) {
+            currentGame.moveNameCharacter(1);
+            startNameCharacterScroll(1);
+            return;
+        }
         if (currentGame instanceof Connect3Hoops) {
             currentGame.moveSelection(1);
             return;
@@ -457,6 +536,9 @@ arduinoSensor = new ArduinoSensor({
 
         moveMenuSelection("RIGHT");
     },
+
+    onLeftRelease: stopNameCharacterScroll,
+    onRightRelease: stopNameCharacterScroll,
 
     onExitPress: () => beginSettingsHold("arduino"),
     onExitRelease: () => endSettingsHold("arduino"),
@@ -506,6 +588,8 @@ function launchGame(gameId) {
 }
 
 function showMenu() {
+    stopNameCharacterScroll();
+
     if (currentGame) {
         currentGame.destroy?.();
         currentGame = null;

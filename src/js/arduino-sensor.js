@@ -6,6 +6,8 @@ export class ArduinoSensor {
     onStart = () => {},
     onLeft = () => {},
     onRight = () => {},
+    onLeftRelease = () => {},
+    onRightRelease = () => {},
     onExit = () => {},
     onExitPress = () => {},
     onExitRelease = () => {},
@@ -16,6 +18,8 @@ export class ArduinoSensor {
     this.onStart = onStart;
     this.onLeft = onLeft;
     this.onRight = onRight;
+    this.onLeftRelease = onLeftRelease;
+    this.onRightRelease = onRightRelease;
     this.onExit = onExit;
     this.onExitPress = onExitPress;
     this.onExitRelease = onExitRelease;
@@ -133,6 +137,14 @@ export class ArduinoSensor {
 
             case "RIGHT":
             this.onRight();
+            break;
+
+            case "LEFT_RELEASED":
+            this.onLeftRelease();
+            break;
+
+            case "RIGHT_RELEASED":
+            this.onRightRelease();
             break;
             
             case "EXIT_PRESSED":
