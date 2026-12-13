@@ -470,13 +470,13 @@ function startNameCharacterScroll(direction) {
 
 // One sensor instance for the entire app.
 arduinoSensor = new ArduinoSensor({
-    onShot: () => {
+    onShot: (player = 1) => {
         if (currentGame instanceof ThirtySecondShootout) {
             currentGame.registerShot();
         }
 
         if (currentGame instanceof HeadToHeadShootout) {
-            currentGame.registerShot(1);
+            currentGame.registerShot(player);
         }
         
         if (currentGame instanceof Connect3Hoops) {

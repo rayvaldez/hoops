@@ -32,7 +32,8 @@ export class ArduinoSensor {
     this.writer = null;
     this.connected = false;
     this.buffer = "";
-    this.lastShotTime = 0;
+    this.lastShotTime = 0; // Legacy single-hoop SHOT message
+    this.lastShotTimeByHoop = { 1: 0, 2: 0 };
     this.ignoreUntil = 0;
     }
 
@@ -116,14 +117,26 @@ export class ArduinoSensor {
         if (!this.connected) return;
 
         switch (message) {
-            case "SHOT": {
+            case "SHOT":
+            case "SHOT_A":
+            case "SHOT_B": {
             const now = Date.now();
 
             if (now < this.ignoreUntil) return;
-            if (now - this.lastShotTime < this.cooldownMs) return;
 
-            this.lastShotTime = now;
-            this.onShot();
+            // New dual-hoop events have separate cooldowns. A basket at one
+            // hoop must not suppress a nearly simultaneous basket at the other.
+            if (message === "SHOT_A" || message === "SHOT_B") {
+                const player = message === "SHOT_B" ? 2 : 1;
+                if (now - this.lastShotTimeByHoop[player] < this.cooldownMs) return;
+                this.lastShotTimeByHoop[player] = now;
+                this.onShot(player);
+            } else {
+                // Keep support for the original single-hoop firmware.
+                if (now - this.lastShotTime < this.cooldownMs) return;
+                this.lastShotTime = now;
+                this.onShot(1);
+            }
             break;
             }
 
